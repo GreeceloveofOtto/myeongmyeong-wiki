@@ -264,6 +264,9 @@ tbody tr:nth-child(even){background:var(--surface)}
 .volev b{font-family:var(--serif);color:var(--ink);margin-right:8px}
 .menu{white-space:nowrap}
 @media (max-width:560px){.brand .en{display:none}.brand{white-space:nowrap}.top{gap:8px}}
+.rail details.sub{margin:2px 0 2px 10px}
+.rail details.sub>summary{font-size:.95em;color:var(--muted)}
+.toc a.l4{padding-left:1.6em;font-size:.92em}
 </style>
 
 <header class="top">
@@ -285,6 +288,13 @@ const $ = s => document.querySelector(s);
 const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const view = $('#view'), rail = $('#rail'), tocEl = $('#toc');
 
+function sgList(g, xs){
+  if (!xs.some(([e]) => e.sg)) return null;
+  const order = (D.sgo && D.sgo[g]) || [];
+  const m = new Map(); order.forEach(sg => m.set(sg, []));
+  xs.forEach(x => { const k = x[0].sg || '기타'; if (!m.has(k)) m.set(k, []); m.get(k).push(x); });
+  return [...m].filter(([, ys]) => ys.length);
+}
 function buildRail(){
   let h = '<a class="home" href="#home">대문</a><h2>세계관 문서</h2>';
   D.cats.forEach((c, ci) => {
@@ -294,10 +304,14 @@ function buildRail(){
   });
   h += '<h2>인물·존재·사건 사전</h2><a class="home" href="#people" data-people="1">전체 목록 (' + D.ents.filter(e => !e.x).length + ')</a>';
   D.groups.forEach(g => {
-    const xs = D.ents.map((e, i) => [e, i]).filter(([e]) => e.g === g).sort((p, q) => (p[0].o ?? p[1]) - (q[0].o ?? q[1]));
+    const xs = D.ents.map((e, i) => [e, i]).filter(([e]) => e.g === g && !e.x).sort((p, q) => (p[0].o ?? p[1]) - (q[0].o ?? q[1]));
     if (!xs.length) return;
-    h += `<details data-g="${esc(g)}"><summary>${esc(g)}<span class="count">${xs.length}</span></summary><ul>` +
-      xs.map(([e, i]) => `<li><a href="#e${i}" data-e="${i}">${esc(e.n)}</a></li>`).join('') + '</ul></details>';
+    const li = ([e, i]) => `<li><a href="#e${i}" data-e="${i}">${esc(e.n)}</a></li>`;
+    h += `<details data-g="${esc(g)}"><summary>${esc(g)}<span class="count">${xs.length}</span></summary>`;
+    const subs = sgList(g, xs);
+    if (subs) h += subs.map(([sg, ys]) => `<details class="sub" data-sg="${esc(sg)}"><summary>${esc(sg)}<span class="count">${ys.length}</span></summary><ul>${ys.map(li).join('')}</ul></details>`).join('');
+    else h += '<ul>' + xs.map(li).join('') + '</ul>';
+    h += '</details>';
   });
   rail.innerHTML = h;
 }
@@ -316,7 +330,7 @@ function markRail(sel){
   rail.querySelectorAll('a.on').forEach(a => a.classList.remove('on'));
   if (!sel) return;
   const a = rail.querySelector(sel);
-  if (a){ a.classList.add('on'); const d = a.closest('details'); if (d) d.open = true; }
+  if (a){ a.classList.add('on'); let d = a.closest('details'); while (d){ d.open = true; d = d.parentElement && d.parentElement.closest('details'); } }
 }
 
 const DM = {earth:'지구 연합', five:'다섯 문명', ra:'라오차차흐라', di:'딩이르', ke:'케노마와 플레로마', loop:'루프 밖', gn:'영지주의 원전'};
@@ -500,8 +514,11 @@ function people(){
     const xs = D.ents.map((e, i) => [e, i]).filter(([e]) => e.g === g).sort((p, q) => (p[0].o ?? p[1]) - (q[0].o ?? q[1]));
     if (!xs.length) return;
     toc.push([3, g + ' (' + xs.length + ')', 'g' + gi]);
-    h += `<h3 id="g${gi}">${esc(g)} <span style="font-size:.75em;font-weight:400;color:var(--muted)">${xs.length}</span></h3><ul class="namegrid">` +
-      xs.map(([e, i]) => `<li><a href="#e${i}">${e.imgs.length ? `<img src="${e.imgs[0].f}" alt="" loading="lazy">` : ''}${esc(e.n)}</a></li>`).join('') + '</ul>';
+    const grid = ys => '<ul class="namegrid">' + ys.map(([e, i]) => `<li><a href="#e${i}">${e.imgs.length ? `<img src="${e.imgs[0].f}" alt="" loading="lazy">` : ''}${esc(e.n)}</a></li>`).join('') + '</ul>';
+    h += `<h3 id="g${gi}">${esc(g)} <span style="font-size:.75em;font-weight:400;color:var(--muted)">${xs.length}</span></h3>`;
+    const subs = sgList(g, xs);
+    if (subs) subs.forEach(([sg, ys], si) => { toc.push([4, sg + ' (' + ys.length + ')', 'g' + gi + 's' + si]); h += `<h4 id="g${gi}s${si}">${esc(sg)} <span style="font-size:.8em;font-weight:400;color:var(--muted)">${ys.length}</span></h4>` + grid(ys); });
+    else h += grid(xs);
   });
   view.innerHTML = h; setToc(toc); markRail('a[data-people]'); window.scrollTo(0, 0);
 }
@@ -746,8 +763,9 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#lb').hid
     const gl = 'edg' + Math.random().toString(36).slice(2);
     const top = el(`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">
       <label>이름<input type="text" data-k="n"></label>
-      <label>분류<input type="text" data-k="g" list="${gl}"><datalist id="${gl}">${groups().map(g => `<option value="${escH(g)}">`).join('')}</datalist></label></div>`);
-    top.querySelector('[data-k=n]').value = e.n; top.querySelector('[data-k=g]').value = e.g;
+      <label>분류<input type="text" data-k="g" list="${gl}"><datalist id="${gl}">${groups().map(g => `<option value="${escH(g)}">`).join('')}</datalist></label>
+      <label>하위 분류 (행성·세대 등, 없으면 비움)<input type="text" data-k="sg" list="${gl}s"><datalist id="${gl}s">${[...new Set(D.ents.map(x => x.sg).filter(Boolean))].map(g => `<option value="${escH(g)}">`).join('')}</datalist></label></div>`);
+    top.querySelector('[data-k=n]').value = e.n; top.querySelector('[data-k=g]').value = e.g; top.querySelector('[data-k=sg]').value = e.sg || '';
     panel.append(top);
     const d = el('<label>한 줄 설명<textarea style="font-family:inherit;min-height:60px"></textarea></label>'); d.querySelector('textarea').value = e.d || ''; panel.append(d);
     const a = el('<label>다른 이름 (쉼표로 구분)<input type="text"></label>'); a.querySelector('input').value = (e.a || []).join(', '); panel.append(a);
@@ -808,7 +826,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') $('#lb').hid
       const ent = {n, g: top.querySelector('[data-k=g]').value.trim() || '기타', d: d.querySelector('textarea').value.trim(),
         a: a.querySelector('input').value.split(',').map(x => x.trim()).filter(Boolean), i: rows, f, s: s.value(), imgs: outImgs,
         w: (e.w || []).map((b, k) => Object.assign({}, b, {s: msBoxes[k].querySelector('input').value, h: msBoxes[k].r.value()})),
-        x: hide.querySelector('input').checked ? 1 : 0};
+        x: hide.querySelector('input').checked ? 1 : 0, sg: top.querySelector('[data-k=sg]').value.trim()};
       const r = await call({kind: 'ent', index: i, ent, uploads});
       const idx = r.index;
       if (isNew) D.ents[idx] = Object.assign({m: [], r: [], v: [], vm: null, dm: null}, ent);

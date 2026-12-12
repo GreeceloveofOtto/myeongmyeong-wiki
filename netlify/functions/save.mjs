@@ -59,11 +59,12 @@ export default async (req) => {
         f: Array.isArray(e.f) ? e.f : [], s: String(e.s || ''), imgs: Array.isArray(e.imgs) ? e.imgs : [], w: Array.isArray(e.w) ? e.w : []};
       if (!clean.n) return json(400, {error: '이름이 비어 있습니다.'});
       if (index === -1){
-        D.ents.push(Object.assign({m: [], r: [], v: [], vm: null, dm: null}, clean, e.x ? {x: 1} : {}));
+        D.ents.push(Object.assign({m: [], r: [], v: [], vm: null, dm: null}, clean, e.x ? {x: 1} : {}, e.sg ? {sg: String(e.sg)} : {}));
         index = D.ents.length - 1; msg = `새 항목: ${clean.n}`;
       } else {
         const cur = D.ents[index]; if (!cur) return json(404, {error: '항목을 찾지 못했습니다.'});
         Object.assign(cur, clean); if (e.x) cur.x = 1; else delete cur.x;
+        if (e.sg) cur.sg = String(e.sg); else delete cur.sg;
         msg = `항목 편집: ${clean.n}`;
       }
     } else if (body.kind === 'page'){
